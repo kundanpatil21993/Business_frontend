@@ -161,12 +161,15 @@ export default function BusinessAuthForm({
       }
 
       if (mode === "register") {
+        if (inviteToken) {
+          throw new Error("Invitation registration is not available yet. Register a new organisation instead.");
+        }
+
         if (registerStep === "details") {
-          if (!inviteToken) validatePassword();
-          else if (password) validatePassword();
+          validatePassword();
           if (name.trim().length < 2) throw new Error("Enter the contact person's full name.");
-          if (!inviteToken && phone.trim().length < 7) throw new Error("Enter a valid mobile number.");
-          if (!inviteToken && (!organizationName.trim() || !billingAddress.pinCode || !deliveryAddress.pinCode)) {
+          if (phone.trim().length < 7) throw new Error("Enter a valid mobile number.");
+          if (!organizationName.trim() || !billingAddress.pinCode || !deliveryAddress.pinCode) {
             throw new Error("Complete the organisation and address details.");
           }
 
@@ -180,69 +183,22 @@ export default function BusinessAuthForm({
           return;
         }
 
-        const verification = await apiFetch<{
-          newUser: boolean;
-          verificationToken?: string;
-        }>("/auth/verify-otp", {
+        await apiFetch("/auth/business/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: normalizedEmail,
             otp: otp.trim(),
-            purpose: "EMAIL_VERIFICATION",
+            password,
+            name: name.trim(),
+            organizationName: organizationName.trim(),
+            organizationType,
+            contactPhone: phone.trim(),
+            gstin: gstin.trim() || undefined,
+            billingAddress,
+            deliveryAddress,
           }),
         });
-
-        if (verification.newUser) {
-          if (!verification.verificationToken) {
-            throw new Error("Email verification could not be completed. Request a new code.");
-          }
-          await apiFetch("/auth/set-password", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: normalizedEmail,
-              password,
-              name: name.trim(),
-              verificationToken: verification.verificationToken,
-            }),
-          });
-        }
-
-        if (inviteToken) {
-          try {
-            await apiFetch("/business-invitations/accept", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ token: inviteToken }),
-            });
-          } catch (requestError) {
-            setRegisterStep("details");
-            throw requestError;
-          }
-          finishAuthentication("/business/dashboard");
-          return;
-        }
-
-        try {
-          await apiFetch("/business-accounts/register", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              organizationName: organizationName.trim(),
-              legalName: organizationName.trim(),
-              organizationType,
-              contactPersonName: name.trim(),
-              contactPhone: phone.trim(),
-              gstin: gstin.trim() || undefined,
-              billingAddress,
-              deliveryAddress,
-            }),
-          });
-        } catch (requestError) {
-          setRegisterStep("details");
-          throw requestError;
-        }
         finishAuthentication("/business/dashboard");
       }
     } catch (requestError) {
@@ -256,14 +212,20 @@ export default function BusinessAuthForm({
   };
 
   const sendLoginCode = async () => {
-    setLoading(true);
     setError("");
     setSuccess("");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError("Enter a valid email address before requesting a sign-in code.");
+      return;
+    }
+
+    setLoading(true);
     try {
       await apiFetch("/auth/send-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), purpose: "AUTHENTICATION" }),
+        body: JSON.stringify({ email: normalizedEmail, purpose: "AUTHENTICATION" }),
       });
       setLoginOtpStep(true);
       setSuccess("A sign-in code has been sent if this email has an account.");
@@ -426,7 +388,7 @@ export default function BusinessAuthForm({
               {mode === "register"
                 ? inviteToken
                   ? "Verify the invited email address to join this organisation."
-                  : "Verify your email and submit your organisation details for approval."
+                  : "Verify your email to activate your business account."
                 : mode === "forgot-password"
                   ? "We’ll verify your email before you set a new password."
                   : "Sign in to your GoPaper business workspace."}
@@ -445,7 +407,7 @@ export default function BusinessAuthForm({
                   <p className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900">Enter the code sent to <strong>{email}</strong>.</p>
                   <label className="block text-sm font-semibold text-slate-700">
                     Verification code
-                    <input className={fieldClass} inputMode="numeric" autoComplete="one-time-code" required minLength={4} value={otp} onChange={(event) => setOtp(event.target.value)} />
+                    <input className={fieldClass} inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" minLength={6} maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value)} />
                   </label>
                   {renderPasswordFields(true)}
                   <button type="submit" disabled={loading} className="w-full rounded-xl bg-teal-800 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-900 disabled:opacity-60">
