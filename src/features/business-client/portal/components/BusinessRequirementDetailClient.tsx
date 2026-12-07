@@ -10,11 +10,14 @@ import { useBusinessPortal } from "@/features/business-client/portal/BusinessPor
 type RequirementDetail = {
   id: string;
   requirementNumber: string;
+  requirementName: string;
+  category?: string | null;
   status: string;
   remarks?: string | null;
   attachmentUrl?: string | null;
   attachmentName?: string | null;
   attachmentFormat?: string | null;
+  attachments?: Array<{ id: string; name: string; format: string; url: string }>;
   createdAt: string;
   updatedAt: string;
   submittedAt?: string | null;
@@ -56,6 +59,11 @@ const statusClass: Record<string, string> = {
   CLARIFICATION_REQUIRED: "bg-orange-100 text-orange-800",
   QUOTATION_IN_PREPARATION: "bg-indigo-100 text-indigo-800",
   QUOTATION_SENT: "bg-emerald-100 text-emerald-800",
+  REVISION_REQUESTED: "bg-orange-100 text-orange-800",
+  ACCEPTED: "bg-teal-100 text-teal-800",
+  CONVERTED_TO_ORDER: "bg-emerald-100 text-emerald-800",
+  REJECTED: "bg-rose-100 text-rose-800",
+  EXPIRED: "bg-slate-100 text-slate-700",
   CLOSED: "bg-slate-100 text-slate-700",
   CANCELLED: "bg-rose-100 text-rose-800",
 };
@@ -68,6 +76,7 @@ export default function BusinessRequirementDetailClient() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [revisionMessage, setRevisionMessage] = useState("");
 
   const loadRequirement = useCallback(async () => {
     if (!accountId || !requirementId) return;
@@ -89,7 +98,8 @@ export default function BusinessRequirementDetailClient() {
   }, [accountId, requirementId]);
 
   useEffect(() => {
-    void loadRequirement();
+    const timer = window.setTimeout(() => void loadRequirement(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadRequirement]);
 
   const cancelRequirement = async () => {
@@ -104,6 +114,34 @@ export default function BusinessRequirementDetailClient() {
       await loadRequirement();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to cancel this requirement.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const respondToQuotation = async (action: "accept-quotation" | "request-revision") => {
+    if (!requirement) return;
+    if (action === "request-revision" && !revisionMessage.trim()) {
+      setError("Enter a message describing the requested changes.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await apiFetch(`/business-accounts/${accountId}/requirements/${requirement.id}/${action}`, {
+        method: "POST",
+        ...(action === "request-revision"
+          ? { headers: { "Content-Type": "application/json" } }
+          : {}),
+        ...(action === "request-revision"
+          ? { body: JSON.stringify({ message: revisionMessage }) }
+          : {}),
+        bypassCache: true,
+      });
+      setRevisionMessage("");
+      await loadRequirement();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Unable to update this quotation.");
     } finally {
       setSaving(false);
     }
@@ -133,7 +171,11 @@ export default function BusinessRequirementDetailClient() {
             <div>
               <p className="text-sm text-slate-500">{requirement.submittedAt ? `Submitted ${formatBusinessDate(requirement.submittedAt)}` : "Saved as a draft"}</p>
               <span className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-bold ${statusClass[requirement.status] || "bg-slate-100 text-slate-700"}`}>
-                {requirement.status.replaceAll("_", " ")}
+                {requirement.status === "REVISION_REQUESTED"
+                  ? "Sent for revision"
+                  : requirement.status === "QUOTATION_IN_PREPARATION"
+                    ? "Quotation in progress"
+                    : requirement.status.replaceAll("_", " ")}
               </span>
             </div>
             <div className="flex gap-2">
@@ -145,15 +187,45 @@ export default function BusinessRequirementDetailClient() {
                   {saving ? "Cancelling…" : "Cancel requirement"}
                 </button>
               )}
+              {requirement.status !== "DRAFT" && membership?.permissions.includes("submit_requirements") && (
+                <Link href={`/business/requirements/new?duplicate=${requirement.id}`} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:no-underline">Create another request</Link>
+              )}
             </div>
           </div>
+          <div className="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
+            {requirement.requirementName && <p><span className="font-semibold text-slate-800">Requirement:</span> {requirement.requirementName}</p>}
+            {requirement.category && <p><span className="font-semibold text-slate-800">Requirement type:</span> {requirement.category}</p>}
+          </div>
           {requirement.remarks && <p className="mt-4 whitespace-pre-line text-sm leading-6 text-slate-700">{requirement.remarks}</p>}
-          {requirement.attachmentUrl && (
-            <a href={requirement.attachmentUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm font-semibold text-teal-800 underline">
-              {requirement.attachmentName || "View uploaded requirement file"}
-            </a>
-          )}
+            {(requirement.attachments?.length
+              ? requirement.attachments
+              : requirement.attachmentUrl
+                ? [{ id: requirement.id, name: requirement.attachmentName || "View uploaded requirement file", format: "", url: requirement.attachmentUrl }]
+                : []
+            ).map((attachment) => (
+              <a key={attachment.id} href={attachment.url} target="_blank" rel="noreferrer" className="mt-4 block text-sm font-semibold text-teal-800 underline">
+                {attachment.name}
+              </a>
+            ))}
         </section>
+
+        {requirement.status === "QUOTATION_SENT" && membership?.permissions.includes("submit_requirements") && (
+          <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm sm:p-7">
+            <h2 className="text-lg font-bold text-slate-900">Quotation response</h2>
+            <p className="mt-1 text-sm text-slate-600">Accept this quotation or send it back with the changes you need.</p>
+            <label className="mt-4 block text-xs font-semibold text-slate-700">Revision request (optional if accepting)
+              <textarea className="mt-1.5 min-h-24 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/10" maxLength={2000} value={revisionMessage} onChange={(event) => setRevisionMessage(event.target.value)} placeholder="Describe the requested changes to this quotation" />
+            </label>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button type="button" disabled={saving} onClick={() => void respondToQuotation("accept-quotation")} className="rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-900 disabled:opacity-50">
+                Accept quotation
+              </button>
+              <button type="button" disabled={saving || !revisionMessage.trim()} onClick={() => void respondToQuotation("request-revision")} className="rounded-xl border border-teal-800 px-4 py-2.5 text-sm font-semibold text-teal-800 hover:bg-white disabled:opacity-50">
+                Send for revision
+              </button>
+            </div>
+          </section>
+        )}
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
           <h2 className="text-lg font-bold text-slate-900">Requested products ({requirement.items.length})</h2>
@@ -215,7 +287,7 @@ export default function BusinessRequirementDetailClient() {
               {requirement.messages.map((message) => (
                 <article key={message.id} className={`rounded-xl p-4 ${message.type === "CLARIFICATION" ? "border border-orange-100 bg-orange-50" : "bg-slate-50"}`}>
                   <div className="flex flex-wrap justify-between gap-2">
-                    <p className="text-xs font-bold uppercase tracking-wide text-slate-700">{message.type === "CLARIFICATION" ? "Clarification requested" : "Message from GoPaper"}</p>
+                    <p className="text-xs font-bold uppercase tracking-wide text-slate-700">{message.senderRole === "CLIENT" ? "Your message" : message.senderRole === "SYSTEM" ? "System update" : message.type === "CLARIFICATION" ? "Clarification requested" : "Message from GoPaper"}</p>
                     <time className="text-xs text-slate-500">{formatBusinessDate(message.createdAt)}</time>
                   </div>
                   <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-800">{message.message}</p>

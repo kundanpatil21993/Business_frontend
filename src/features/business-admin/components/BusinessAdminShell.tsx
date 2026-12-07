@@ -6,8 +6,10 @@ import {
   Activity,
   Bell,
   Building2,
+  ClipboardList,
   LayoutDashboard,
   LogOut,
+  MessageSquareText,
   Settings,
   Shield,
   Users,
@@ -22,10 +24,22 @@ const navigation = [
     icon: LayoutDashboard,
   },
   {
+    section: "Procurement",
+    label: "Requirements",
+    href: "/business-admin/requirements",
+    icon: ClipboardList,
+  },
+  {
     section: "Customers",
     label: "Business Customers",
     href: "/business-admin/business-customers",
     icon: Users,
+  },
+  {
+    section: "Customers",
+    label: "Enquiries",
+    href: "/business-admin/enquiries",
+    icon: MessageSquareText,
   },
   {
     section: "Administration",
@@ -83,7 +97,7 @@ export default function BusinessAdminShell({
         </Link>
 
         <nav aria-label="Business administration" className="flex-1 space-y-7 px-4 py-7">
-          {["Overview", "Customers", "Administration"].map((section) => (
+          {["Overview", "Procurement", "Customers", "Administration"].map((section) => (
             <div key={section}>
               <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">
                 {section}

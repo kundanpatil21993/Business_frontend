@@ -4,12 +4,17 @@ export interface BulkOrderEnquiryPayload {
   email?: string;
   organization?: string;
   city?: string;
+  subject?: string;
+  category?: string;
+  expectedQuantity?: string;
+  approximateBudget?: string;
   productRequirement: string;
 }
 
 interface BulkOrderEnquiryResponse {
   message?: string;
   enquiryId?: string;
+  referenceNumber?: string;
 }
 
 export async function submitBulkOrderEnquiry(payload: BulkOrderEnquiryPayload) {

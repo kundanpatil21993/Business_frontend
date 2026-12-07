@@ -9,6 +9,11 @@ interface EnquiryFormData {
   phone: string;
   email: string;
   organization: string;
+  city: string;
+  subject: string;
+  category: string;
+  expectedQuantity: string;
+  approximateBudget: string;
   productRequirement: string;
 }
 
@@ -17,6 +22,11 @@ const initialForm: EnquiryFormData = {
   phone: "",
   email: "",
   organization: "",
+  city: "",
+  subject: "",
+  category: "",
+  expectedQuantity: "",
+  approximateBudget: "",
   productRequirement: "",
 };
 
@@ -35,7 +45,7 @@ export default function BusinessEnquiryForm({
   const [isError, setIsError] = useState(false);
 
   const handleChange = (
-    event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
   ) => {
     const { name, value } = event.target;
     setForm((current) => ({
@@ -53,7 +63,8 @@ export default function BusinessEnquiryForm({
     try {
       const data = await submitBulkOrderEnquiry(form);
 
-      setMessage(data?.message || "Thank you. Your enquiry has been submitted.");
+      const confirmation = data?.message || "Thank you. Your enquiry has been submitted.";
+      setMessage(data?.referenceNumber ? `${confirmation} Reference: ${data.referenceNumber}` : confirmation);
       setForm(initialForm);
     } catch (error) {
       setIsError(true);
@@ -134,6 +145,73 @@ export default function BusinessEnquiryForm({
           />
         </label>
 
+        <label className={labelClass}>
+          City
+          <input
+            className={inputClass}
+            name="city"
+            value={form.city}
+            onChange={handleChange}
+            placeholder="Your city"
+            autoComplete="address-level2"
+            maxLength={100}
+          />
+        </label>
+
+        <label className={labelClass}>
+          Enquiry subject
+          <input
+            className={inputClass}
+            name="subject"
+            value={form.subject}
+            onChange={handleChange}
+            placeholder="e.g. School kits for 500 students"
+            maxLength={160}
+          />
+        </label>
+
+        <label className={labelClass}>
+          Product or service category
+          <select
+            className={inputClass}
+            name="category"
+            value={form.category}
+            onChange={handleChange}
+          >
+            <option value="">Select a category</option>
+            <option value="School/college requirements">School / college requirements</option>
+            <option value="Office supplies">Office supplies</option>
+            <option value="Project-based procurement">Project-based procurement</option>
+            <option value="Annual procurement">Annual procurement</option>
+            <option value="Recurring purchase">Recurring purchase</option>
+            <option value="Other">Other</option>
+          </select>
+        </label>
+
+        <label className={labelClass}>
+          Expected quantity
+          <input
+            className={inputClass}
+            name="expectedQuantity"
+            value={form.expectedQuantity}
+            onChange={handleChange}
+            placeholder="e.g. 500 kits"
+            maxLength={100}
+          />
+        </label>
+
+        <label className={labelClass}>
+          Approximate budget (optional)
+          <input
+            className={inputClass}
+            name="approximateBudget"
+            value={form.approximateBudget}
+            onChange={handleChange}
+            placeholder="e.g. ₹2,00,000"
+            maxLength={100}
+          />
+        </label>
+
         <label className={`${labelClass} sm:col-span-2`}>
           Product Requirement <span className="text-pink-500">*</span>
           <textarea
@@ -143,6 +221,7 @@ export default function BusinessEnquiryForm({
             onChange={handleChange}
             placeholder="Tell us about the products, quantity and any special requirements..."
             minLength={10}
+            maxLength={5_000}
             required
           />
         </label>

@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
+  BookmarkCheck,
   Bell,
   Building2,
   ChevronDown,
@@ -12,6 +13,7 @@ import {
   LogOut,
   Menu,
   Package,
+  PlusCircle,
   ReceiptText,
   ShoppingCart,
   UserRound,
@@ -80,15 +82,42 @@ type RequirementUpdate = {
   messages: Array<{ type: string; message: string; createdAt: string }>;
 };
 
-const navigation = [
-  { label: "Dashboard", href: "/business/dashboard", icon: LayoutDashboard },
-  { label: "My Products", href: "/business/products", icon: Package },
-  { label: "My Requirements", href: "/business/requirements", icon: FileText },
-  { label: "My Quotations", href: "/business/quotations", icon: ReceiptText },
-  { label: "My Orders", href: "/business/orders", icon: ShoppingCart },
-  { label: "My Invoices", href: "/business/invoices", icon: ReceiptText },
-  { label: "Payment History", href: "/business/payments", icon: WalletCards },
-  { label: "Organisation Profile", href: "/business/profile", icon: Building2 },
+const navigationSections = [
+  {
+    label: "Overview",
+    items: [
+      { label: "Dashboard", href: "/business/dashboard", icon: LayoutDashboard },
+    ],
+  },
+  {
+    label: "Requirements",
+    items: [
+      { label: "My Requirements", href: "/business/requirements", icon: FileText },
+      { label: "Submit New Requirement", href: "/business/requirements/new", icon: PlusCircle },
+      { label: "Saved Requirements", href: "/business/requirements?view=saved", icon: BookmarkCheck },
+    ],
+  },
+  {
+    label: "Catalogue",
+    items: [
+      { label: "My Products", href: "/business/products", icon: Package },
+    ],
+  },
+  {
+    label: "Orders & Finance",
+    items: [
+      { label: "My Quotations", href: "/business/quotations", icon: ReceiptText },
+      { label: "My Orders", href: "/business/orders", icon: ShoppingCart },
+      { label: "My Invoices", href: "/business/invoices", icon: ReceiptText },
+      { label: "Payment History", href: "/business/payments", icon: WalletCards },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { label: "Organisation Profile", href: "/business/profile", icon: Building2 },
+    ],
+  },
 ];
 
 export default function BusinessPortalShell({
@@ -97,6 +126,7 @@ export default function BusinessPortalShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [memberships, setMemberships] = useState<BusinessMembership[]>([]);
@@ -264,29 +294,45 @@ export default function BusinessPortalShell({
   const account = membership?.account || null;
 
   const renderNavigation = () => (
-    <nav aria-label="Business portal" className="space-y-1">
-      {navigation.map(({ label, href, icon: Icon }) => {
-        const active =
-          pathname === href ||
-          (href === "/business/requirements" &&
-            pathname.startsWith("/business/requirements/"));
-        return (
-          <Link
-            key={href}
-            href={href}
-            onClick={() => setSidebarOpen(false)}
-            aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-              active
-                ? "bg-teal-800 text-white shadow-sm"
-                : "text-slate-600 hover:bg-teal-50 hover:text-teal-900"
-            }`}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            {label}
-          </Link>
-        );
-      })}
+    <nav aria-label="Business portal" className="space-y-5 overflow-y-auto">
+      {navigationSections.map(({ label: section, items }) => (
+        <div key={section}>
+          <p className="mb-1 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+            {section}
+          </p>
+          <div className="space-y-0.5">
+            {items.map(({ label, href, icon: Icon }) => {
+              const isRequirementsRoute = pathname.startsWith("/business/requirements");
+              const isSavedRequirements = label === "Saved Requirements";
+              const active = isSavedRequirements
+                ? pathname === "/business/requirements" && searchParams.get("view") === "saved"
+                : label === "My Requirements"
+                  ? isRequirementsRoute &&
+                    !pathname.startsWith("/business/requirements/new") &&
+                    searchParams.get("view") !== "saved"
+                  : label === "Submit New Requirement"
+                    ? pathname.startsWith("/business/requirements/new")
+                    : pathname === href;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setSidebarOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                    active
+                      ? "bg-teal-800 text-white shadow-sm"
+                      : "text-slate-600 hover:bg-teal-50 hover:text-teal-900"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </nav>
   );
 

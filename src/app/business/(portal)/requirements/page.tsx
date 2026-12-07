@@ -1,7 +1,22 @@
 import BusinessRequirementsClient from "@/features/business-client/portal/components/BusinessRequirementsClient";
+import BusinessSavedRequirementsClient from "@/features/business-client/portal/components/BusinessSavedRequirementsClient";
 
-export const metadata = { title: "My Requirements | GoPaper Business" };
+type RequirementsPageProps = {
+  searchParams: Promise<{ view?: string | string[] }>;
+};
 
-export default function BusinessRequirementsPage() {
-  return <BusinessRequirementsClient />;
+export async function generateMetadata({ searchParams }: RequirementsPageProps) {
+  const { view } = await searchParams;
+  return {
+    title: view === "saved"
+      ? "Saved Requirements | GoPaper Business"
+      : "My Requirements | GoPaper Business",
+  };
+}
+
+export default async function BusinessRequirementsPage({ searchParams }: RequirementsPageProps) {
+  const { view } = await searchParams;
+  return view === "saved"
+    ? <BusinessSavedRequirementsClient />
+    : <BusinessRequirementsClient />;
 }
