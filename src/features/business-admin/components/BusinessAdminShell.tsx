@@ -7,6 +7,7 @@ import {
   Bell,
   Building2,
   ClipboardList,
+  FileText,
   LayoutDashboard,
   LogOut,
   MessageSquareText,
@@ -31,6 +32,12 @@ const navigation = [
   },
   {
     section: "Customers",
+    label: "Customer Requirements",
+    href: "/business-admin/customer-requirements",
+    icon: ClipboardList,
+  },
+  {
+    section: "Customers",
     label: "Business Customers",
     href: "/business-admin/business-customers",
     icon: Users,
@@ -40,6 +47,12 @@ const navigation = [
     label: "Enquiries",
     href: "/business-admin/enquiries",
     icon: MessageSquareText,
+  },
+  {
+    section: "Sales",
+    label: "Quotations",
+    href: "/business-admin/quotations",
+    icon: FileText,
   },
   {
     section: "Administration",
@@ -97,14 +110,14 @@ export default function BusinessAdminShell({
         </Link>
 
         <nav aria-label="Business administration" className="flex-1 space-y-7 px-4 py-7">
-          {["Overview", "Procurement", "Customers", "Administration"].map((section) => (
+          {["Overview", "Procurement", "Customers", "Sales", "Administration"].map((section) => (
             <div key={section}>
               <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">
                 {section}
               </p>
               <div className="space-y-1">
                 {navigation.filter((item) => item.section === section).map(({ label, href, icon: Icon }) => {
-                  const active = pathname === href;
+                  const active = pathname === href || pathname.startsWith(`${href}/`);
                   return (
                     <Link
                       key={href}
@@ -146,7 +159,7 @@ export default function BusinessAdminShell({
             GoPaper Business
           </p>
           <h1 className="mt-1 text-lg font-bold text-slate-950">
-            {navigation.find((item) => item.href === pathname)?.label || "Dashboard"}
+            {navigation.find((item) => item.href === pathname || pathname.startsWith(`${item.href}/`))?.label || "Dashboard"}
           </h1>
         </header>
         <div className="mx-auto w-full max-w-7xl p-5 sm:p-8">{children}</div>

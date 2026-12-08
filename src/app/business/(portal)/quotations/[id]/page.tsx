@@ -64,6 +64,7 @@ type Quotation = {
     sentAt?: string | null;
   };
   history: Array<{ action: string; version?: number | null; comment?: string | null; createdAt: string }>;
+  negotiationMessages: Array<{ id: string; senderRole: string; senderName: string; message: string; createdAt: string }>;
   businessOrder: { id: string; orderKey: string; status: string } | null;
 };
 
@@ -74,7 +75,9 @@ export default function BusinessQuotationDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reason, setReason] = useState("");
+  const [negotiationMessage, setNegotiationMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [sendingMessage, setSendingMessage] = useState(false);
 
   const loadQuotation = useCallback(async () => {
     if (!accountId) return;
@@ -90,7 +93,10 @@ export default function BusinessQuotationDetailPage() {
     }
   }, [accountId, id]);
 
-  useEffect(() => { void loadQuotation(); }, [loadQuotation]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadQuotation(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadQuotation]);
 
   const decide = async (action: "accept" | "reject" | "request-revision") => {
     if (action !== "accept" && reason.trim().length < 3) {
@@ -116,10 +122,31 @@ export default function BusinessQuotationDetailPage() {
     }
   };
 
+  const sendNegotiationMessage = async () => {
+    if (!accountId || !quote || !negotiationMessage.trim()) return;
+    setSendingMessage(true);
+    try {
+      await apiFetch(`/business-accounts/${accountId}/quotations/${id}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: negotiationMessage.trim() }),
+        bypassCache: true,
+      });
+      setNegotiationMessage("");
+      toast.success("Message sent to GoPaper.");
+      await loadQuotation();
+    } catch (requestError) {
+      toast.error(requestError instanceof Error ? requestError.message : "Unable to send your message.");
+    } finally {
+      setSendingMessage(false);
+    }
+  };
+
   if (loading) return <PortalLoading label="Loading quotation details…" />;
   if (error || !quote) return <PortalNotice title="Quotation unavailable" message={error || "This quotation could not be found for your organisation."} kind="error" action={{ href: "/business/quotations", label: "Back to quotations" }} />;
   const canDecide = membership?.permissions.includes("approve_quotations") && account?.status === "APPROVED";
   const openForDecision = ["SENT", "VIEWED"].includes(quote.status);
+  const openForNegotiation = ["SENT", "VIEWED", "REVISION_REQUESTED"].includes(quote.status);
 
   return (
     <div className="space-y-6">
@@ -153,6 +180,21 @@ export default function BusinessQuotationDetailPage() {
         {quote.revision.notes && <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold">Notes</h2><p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{quote.revision.notes}</p></section>}
         {quote.revision.exclusions && <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5"><h2 className="font-bold text-amber-950">Exclusions</h2><p className="mt-2 whitespace-pre-line text-sm leading-6 text-amber-900">{quote.revision.exclusions}</p></section>}
       </div>
+      {openForNegotiation && <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="font-bold text-slate-950">Negotiation with GoPaper</h2>
+        <p className="mt-1 text-sm text-slate-600">Ask a question or discuss pricing and terms. GoPaper can respond here or publish a revised quotation.</p>
+        <div className="mt-4 space-y-3">
+          {quote.negotiationMessages.map((message) => <div key={message.id} className={`max-w-3xl rounded-xl p-3 text-sm ${message.senderRole === "CLIENT" ? "ml-auto bg-teal-50 text-teal-950" : "bg-slate-100 text-slate-900"}`}>
+            <p className="font-semibold">{message.senderName} · {formatBusinessDate(message.createdAt)}</p>
+            <p className="mt-1 whitespace-pre-wrap">{message.message}</p>
+          </div>)}
+          {!quote.negotiationMessages.length && <p className="text-sm text-slate-500">No messages yet.</p>}
+        </div>
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <textarea className="min-h-16 w-full rounded-lg border border-slate-300 p-3 text-sm" maxLength={2_000} value={negotiationMessage} onChange={(event) => setNegotiationMessage(event.target.value)} placeholder="Write a negotiation message" />
+          <button type="button" disabled={sendingMessage || !negotiationMessage.trim()} onClick={() => void sendNegotiationMessage()} className="rounded-lg bg-teal-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{sendingMessage ? "Sending…" : "Send message"}</button>
+        </div>
+      </section>}
       {canDecide && openForDecision && <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="font-bold text-slate-950">Your organisation&apos;s response</h2>
         <p className="mt-1 text-sm text-slate-600">Accept to lock these terms, decline with a reason, or ask GoPaper for a revised quotation.</p>
